@@ -1,0 +1,643 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>NL Wet-Exam Trainer</title>
+<meta name="claude:search" content="An interactive flowchart trainer for National Lifeguard wet-exam situations. Pick action blocks in order, direct the 2nd Guard, and review a weak spots summary. Dark mode lifeguard scenario practice.">
+<meta name="viewport" content="width=device-width,initial-scale=1"><style>
+:root{color-scheme:dark;--bg:#0b0f14;--card:#131a23;--line:#263241;--tx:#e6edf3;--mut:#8b9bab;--g:#2fbf71;--r:#f0555f;--a:#f2b134;--b:#4ea1ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif}
+.wrap{max-width:900px;margin:0 auto;padding:12px}
+header{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}h1{font-size:17px;margin:0;margin-right:auto}
+button,select,textarea{font:inherit;color:var(--tx);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:7px 11px}
+button{cursor:pointer}button:hover{border-color:var(--b)}:focus-visible{outline:2px solid var(--b)}select{max-width:100%}
+.primary{background:#16406b;border-color:var(--b)}
+.top{display:grid;grid-template-columns:3fr 2fr;gap:10px}@media(max-width:640px){.top{grid-template-columns:1fr}}
+.role-guide{margin-top:10px;padding:10px;border:1px solid var(--line);border-left:4px solid var(--b);border-radius:8px;background:#101923}.role-guide strong{display:block;margin-bottom:4px;color:var(--b)}.role-guide p{margin:0;color:var(--tx);font-size:13px;line-height:1.45}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}h2{font-size:18px;margin:6px 0}
+.role{font-size:12px;font-weight:700;border-radius:99px;padding:2px 10px;border:1px solid var(--b);color:var(--b)}.role.r2{color:var(--a);border-color:var(--a)}
+dl{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin:0}dt{color:var(--mut)}dd{margin:0}
+.badge{border-left:4px solid var(--mut)}.badge.wait{border-left-color:var(--a)}.badge.ok{border-left-color:var(--g)}
+.task{margin-top:8px;display:flex;gap:6px;align-items:baseline}.task em{margin-left:auto;font-size:12px;font-style:normal}.task.pending em,.task.pending span{color:var(--a)}.task.done em,.task.done span{color:var(--g)}
+.canvas{display:flex;flex-direction:column;align-items:center;padding:14px 0}.canvas>div{width:100%}
+.link{display:flex;flex-direction:column;align-items:center;width:100%}
+.link:not(:first-child)::before,.canvas>div:not(:first-child)>.link::before{content:"";width:2px;height:14px;background:var(--line)}
+.cond{margin:0 0 6px;color:var(--mut);text-align:center;max-width:560px}.cond.now{color:var(--tx);font-weight:600;font-size:16px}
+.node,.slot,.summary{width:min(560px,100%);border-radius:10px;padding:10px 12px}
+.node{border:2px solid var(--g);background:#10261c}.node.red{border-color:var(--r);background:#2a1418}.node small{display:block;color:#ffb3b8;margin-top:4px}
+.slot{border:2px dashed var(--line);text-align:center;color:var(--mut)}.slot.over{border-color:var(--b);color:var(--b)}
+.summary{background:var(--card);border:1px solid var(--a)}.summary h3{margin:0 0 6px;color:var(--a)}.summary li{margin-bottom:8px}.summary textarea{width:100%;font-size:13px;margin-bottom:6px}.row{display:flex;gap:8px;margin-top:8px}.card .row{margin:0}
+.bank{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px 0;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:6px;max-height:40vh;overflow:auto}
+.block{text-align:left;font-size:14px;cursor:grab}
+@media(max-width:480px){.bank{grid-template-columns:1fr 1fr}.block{font-size:12.5px;padding:6px 8px}}
+.seg{display:flex;gap:4px}.reveal{display:flex;justify-content:center}.reveal button{padding:12px 28px;font-size:16px}.bank.answer{display:block}.ans{font-size:16px;margin-bottom:10px}.ans small{display:block;color:var(--mut);margin-top:4px}.grade{display:flex;gap:8px;margin-top:0}.grade button{flex:1;padding:12px;font-size:15px}.good{border-color:var(--g);background:#10261c}.bad{border-color:var(--r);background:#2a1418}
+.cb{color:var(--a)}
+footer{color:var(--mut);font-size:12px;padding:14px 0;text-align:center}
+</style></head>
+<body><div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script>// Labels only. Wrong-answer explanations are per step (step.y), so they can never contradict another step.
+const A = {
+  whistle: { l: "1 long whistle + point to the victim" },
+  silent: { l: "Go straight to the victim without signalling" },
+  shout: { l: "Shout for help, no whistle or point" },
+  diveDrop: { l: "Dive entry: drop the tube at the edge in front of you" },
+  stride: { l: "Stride entry, hang on to the tube" },
+  slipTube: { l: "Slip-in entry, hang on to the tube" },
+  slide: { l: "Slide-in entry, controlled, minimal waves" },
+  headDive: { l: "Dive in head first beside them" },
+  ladder: { l: "Climb down the ladder holding the tube" },
+  noTube: { l: "Jump in without the tube" },
+  surfDive: { l: "Surface dive, grasp the victim, ascend quickly" },
+  treadWait: { l: "Tread water at the surface until your partner arrives" },
+  tubeBack: { l: "Swim back to the edge for your tube" },
+  bottomBreaths: { l: "Start rescue breaths while still on the bottom" },
+  faceUp: { l: "Lift their face and airway above the water, secure your hold" },
+  towSunk: { l: "Start towing with their face still at the waterline" },
+  waterCpr: { l: "Start compressions in the water" },
+  towExit: { l: "Tow to the nearest exit, face and shoulders above the surface" },
+  towFar: { l: "Tow to the shallow-end steps across the pool" },
+  removeTwo: { l: "Two-guard removal on your count, protecting the head" },
+  haulAlone: { l: "Haul them out alone by one arm" },
+  waitEms: { l: "Hold them in the water until EMS arrives" },
+  responsive: { l: "Check responsiveness: shout, tap shoulders, painful stimulus" },
+  compNow: { l: "Start compressions immediately" },
+  drain: { l: "Abdominal thrusts to drain the water" },
+  openAir: { l: "Open the airway: head-tilt, chin-lift" },
+  jaw: { l: "Open the airway: jaw thrust, head kept neutral" },
+  tilt: { l: "Tilt the head back to open the airway" },
+  sweep: { l: "Blind finger sweep of the mouth" },
+  look5: { l: "5-second look, listen and feel for breathing" },
+  pulse30: { l: "Search for a pulse for 30 seconds" },
+  gloves: { l: "Put on gloves, get the pocket mask with one-way valve ready" },
+  mouthBare: { l: "Mouth-to-mouth with no barrier" },
+  breaths2: { l: "2 initial rescue breaths, watch for chest rise" },
+  compFirst: { l: "30 compressions first, no initial breaths" },
+  cpr302: { l: "Start 30:2 CPR: 30 compressions, then 2 breaths" },
+  cprCard: { l: "Start 30:2 CPR, compressions first" },
+  compOnly: { l: "Compression-only CPR" },
+  handAir: { l: "Let your partner take the airway with the BVM; you keep compressing" },
+  wavePartner: { l: "Keep doing 30:2 alone and wave your partner off" },
+  stopWatch: { l: "Stop compressions while your partner sets up" },
+  aed: { l: "Dry the chest, attach pads, stand clear, follow the prompts" },
+  aedWet: { l: "Attach the pads over the wet chest" },
+  aedHold: { l: "Hold the AED until EMS arrives" },
+  resume: { l: "Resume compressions immediately after the shock" },
+  pauseLong: { l: "Pause a full minute to watch for signs of life" },
+  vomit1: { l: "Stop, roll, clear the airway, restart compressions at 1" },
+  vomit2: { l: "Keep compressing while your partner turns the head and clears the airway" },
+  vomitIgnore: { l: "Keep compressing, ignore it, re-check ABCs after" },
+  vomitCheck: { l: "Stop CPR and re-check ABCs" },
+  vomitG2: { l: "Turn the head to the side and clear the airway with suction while your partner compresses" },
+  handover: { l: "Keep treating until EMS arrives, then hand over: times, care given, history" },
+  freeO2: { l: "Give free-flow oxygen through a pocket mask held over their mouth and nose" },
+  bvmBreathing: { l: "Squeeze a bag-valve-mask to push air into their lungs" },
+  holdO2: { l: "Hold off on oxygen until EMS arrives" },
+  bodyCheck: { l: "Secondary survey: head-to-toe body check, note vital signs" },
+  skipBody: { l: "Skip the body check: they are sitting up and talking" },
+  signalMinor: { l: "Give your partner the minor injury signal to keep guarding" },
+  longWhistle: { l: "1 long whistle to clear the whole pool" },
+  leave2: { l: "Leave before EMS arrives" },
+  skipRep2: { l: "Skip it: nothing happened" },
+  leave: { l: "Stop care and leave once the AED is on" },
+  // 2nd Guard
+  clear: { l: "Clear the pool & take over scanning" },
+  cover: { l: "Take over scanning both zones" },
+  joinIn: { l: "Dive in too to help with the recovery" },
+  waitTold: { l: "Stay at your post until your partner tells you what to do" },
+  ems: { l: "Call 911, then bring the AED, O2 and first aid kit to the exit" },
+  emsLater: { l: "Call 911 once your partner finishes the assessment" },
+  aedOnly: { l: "Bring only the AED; O2 can wait for EMS" },
+  cbEms: { l: "Call back: '911 called, AED, O2 and kit are on deck'", done: "ems" },
+  quiet: { l: "Say nothing, wait to be asked" },
+  assistIn: { l: "Enter the water beside your partner to help with the removal" },
+  stayDeck: { l: "Stay on deck and wait for the victim to be passed up" },
+  setupO2: { l: "Set up O2: lay the cylinder flat on the ground and never let go of it while it stands; attach the regulator, open the valve slowly, check the gauge" },
+  o2Upright: { l: "Leave the cylinder standing and let go of it while you attach the regulator" },
+  o2Valve: { l: "Open the cylinder valve first, then attach the regulator" },
+  takeAir: { l: "Take over the airway: BVM on O2 at 15 L/min, 2 breaths after every 30 compressions" },
+  compMe: { l: "Start compressions yourself before your partner is ready" },
+  liftCount: { l: "Lift together on your partner's count, supporting the head" },
+  meetEms: { l: "Meet EMS at the entrance and take them to the victim" },
+};
+const TASKS = { ems: "Call 911 & bring AED/O2/kit", clear: "Clear pool & cover zone", o2: "Set up O2 beside the victim" };
+const st = (s, k, w, r, o = {}) => ({ s, k, w: w.map((x) => (Array.isArray(x) ? x[0] : x)), y: Object.fromEntries(w.filter(Array.isArray)), r, a: o.a ? o.a.split(" ") : [], c: o.c ? o.c.split(" ") : [], cb: !!o.cb });
+
+Object.assign(A, {
+  intro: { l: "Introduce yourself and ask permission to help" }, noIntro: { l: "Start without introducing yourself or asking permission" },
+  askWhat: { l: "Ask what happened and about medical problems" }, skipAsk: { l: "Don't ask: it only wastes time" }, abc: { l: "Do the ABC assessment" },
+  aedDry: { l: "Dry the chest" }, aedPads: { l: "Attach the pads to the bare chest" }, padsLater: { l: "Attach the pads after 2 more minutes of CPR" },
+  aedClear: { l: "Stand clear while it analyzes, then follow its prompts" }, aedTouch: { l: "Keep compressing while it analyzes" },
+  layO2: { l: "Lay the O2 cylinder flat on the ground and never let go of it while it stands" }, o2Knees: { l: "Hold the cylinder upright between your knees while you work" }, o2Lean: { l: "Lean the cylinder against the wall" },
+  regO2: { l: "Attach the regulator to the cylinder" }, skipReg: { l: "Connect the mask straight to the cylinder" }, openO2: { l: "Open the valve slowly and check the gauge" },
+  openFull: { l: "Open the valve fully and fast" }, skipGauge: { l: "Skip the gauge and start" }, bvmCon: { l: "Connect the BVM to the O2 at 15 L/min" }, bvmCold: { l: "Leave the BVM on room air" },
+  call911: { l: "Call 911" }, fetchKit: { l: "Bring the AED, O2 and first aid kit to the exit" }, kit2: { l: "Bring the first aid kit and AED to the victim" },
+  maskOn: { l: "Seal the pocket mask over their mouth and nose" }, keepTreat: { l: "Keep doing CPR and following the AED until EMS takes over" },
+  handoverTxt: { l: "Hand over: times, care given and history" }, clearAir: { l: "Turn the head and clear the airway" }, breathNow: { l: "Give the breath and resume CPR, no ABC re-check" },
+  clearVom: { l: "Clear the airway, suction if needed" }, reABC: { l: "Re-assess ABCs" }, helpRoll: { l: "Help roll them onto their side" }, suctionAir: { l: "Clear the airway with suction" },
+  rollUnit: { l: "Roll them with the board as one unit, head, neck and spine kept in the position found" }, graspUp: { l: "Grasp them securely and ascend quickly" },
+  reassureTow: { l: "Reassure them: 'I've got you'" }, keepWarm: { l: "Keep them warm with a blanket over and under" }, askCall: { l: "Ask who should be called for them" },
+  asaCheck: { l: "Ask if they are allergic to ASA" }, asaGive: { l: "Help them chew and swallow ASA (their own, or as your facility allows)" },
+  nothingMouth: { l: "Give nothing to eat or drink" }, hvAsk: { l: "Ask what is happening and about chest pain, asthma or injury" }, coachBreath: { l: "Coach slow, steady breaths with them" },
+  sitUp2: { l: "Sit them upright" }, loosen: { l: "Loosen tight clothing" }, slowAir: { l: "Encourage slow breathing" }, findInh: { l: "Help them find their reliever inhaler" },
+  useInh: { l: "Help them use it, with a spacer if they have one" }, boardUnder: { l: "Slide the board under them" }, strapTorso: { l: "Secure the torso first while the 1st Guard keeps manual head/neck control" }, strapHead: { l: "Secure the head last, keeping alignment; transfer manual support only when the head restraint is secure" },
+  headNo: { l: "Leave the head unstrapped" }, reassessAbc: { l: "Reassess ABCs" }, inWarm: { l: "Keep them warm" }, restUp: { l: "Let them stand up and walk it off" },
+  askBack: { l: "Tell them to sit up and breathe deeply again" }, loosenNo: { l: "Tie their clothing tighter" },
+  maskReady: { l: "Get the pocket mask with the one-way valve ready" }, kitOnly: { l: "Bring the first aid kit to the victim" }, kitLeave: { l: "Leave the kit and AED at the exit and go back to your chair" },
+  restPos2: { l: "Help them sit or lie in the position they find most comfortable" },
+  quietMove: { l: "Move them to a quiet area away from the crowd" },
+  cprBack: { l: "Resume CPR without re-checking ABCs" }, aedFollow: { l: "Follow the AED prompts" },
+});
+
+Object.assign(A, {
+  leaveZone: { l: "Leave your zone to stand beside your partner at the wall" },
+  approachTube: { l: "Approach with the tube between you, stop just out of grabbing range" },
+  swimIn: { l: "Swim in with hands out to take hold of the swimmer" },
+  talkFar: { l: "Stop 3 m away and tell them to swim to you" },
+  offerTube: { l: "Push the tube to them and reassure: 'Hold the tube, I've got you'" },
+  armHold: { l: "Let them hold your arms while you swim" },
+  kickWall: { l: "Tell them to let go and kick to the wall" },
+  calmWait: { l: "Wait for them to calm down before offering anything" },
+  towNear: { l: "Tow to the nearest exit, head and shoulders above the surface, keep talking" },
+  letGoWall: { l: "Let go once the wall is in reach and let them climb out alone" },
+  removeHelp: { l: "Remove them from the water with your partner's help" },
+  pushUp: { l: "Push them up onto the deck yourself, alone" },
+  abcAsk: { l: "Say you are a lifeguard, ask their name and permission, then ABC assessment and ask what happened and about medical problems" },
+  skipAbc: { l: "Skip the assessment: they're talking, so they're fine" },
+  changeRoom: { l: "Walk them to the change room to warm up" },
+  monitorSeat: { l: "Keep them seated and warm (blanket over and under), keep checking ABCs, ask who to call; 911 is on the way" },
+  letGoHome: { l: "Let them go home once the cough settles" },
+  patBack: { l: "Pat their back to bring the water up" },
+  reportEms: { l: "Hand over to EMS, then collect victim details for the incident report" },
+  skipReport: { l: "Skip the report: EMS took over" },
+  kitStay: { l: "Stay close with the kit, keep them warm and seated" },
+  backChair: { l: "Return to your chair and only scan" },
+  walkOff: { l: "Let them stand and walk to the change room" },
+  rollClear: { l: "Put them in the recovery position, clear the airway (suction if needed), then re-assess ABCs" },
+  flatBack: { l: "Leave them flat on their back and wait for EMS" },
+  agonal: { l: "Gasps are not effective breathing: treat as not breathing" },
+  callRecov: { l: "Count the gasp as breathing and place in the recovery position" },
+  recheck: { l: "Repeat the 5-second check twice more before acting" },
+  vomitBreath: { l: "Turn the head, clear the airway, give the breaths, resume CPR, no ABC re-check" },
+  explain: { l: "Explain they need an EMS assessment after inhaling water and keep them seated" },
+  lethem: { l: "Let the parent take them home" },
+});
+const rev = (arr) => arr;
+// 1st Guard, drowning victim on the deck: responsive -> AED
+const deckDrown = (first) => [
+  st(first, "responsive", ["compNow", "drain", "breaths2"], "Check responsiveness before anything else."),
+  st("No response.", "openAir", ["sweep", "breaths2", "compNow"], "Open the airway before anything goes into it."),
+  st("Airway is open.", "look5", ["pulse30", "breaths2", "compNow"], "Check breathing for 5 seconds before ventilating."),
+  st("Not breathing.", "gloves", ["mouthBare", "compFirst", "breaths2"], "A barrier device goes on before your breaths."),
+  st("Gloves on, mask ready.", "breaths2", ["compFirst", "compOnly", "pulse30"], "Drowning is an oxygen problem: 2 breaths first, then compressions."),
+  st("Chest rises with both breaths.", "cpr302", ["compOnly", "pulse30", "aedHold"], "Go straight into 30:2."),
+  st("You're doing CPR. 2nd Guard arrives with O2 and suction set up: 'I've got the airway.'", "handAir", ["wavePartner", "stopWatch", "pauseLong"], "Let the 2nd Guard take the airway while you compress."),
+  st("2nd Guard has the airway and the AED is beside you.", "aed", ["aedWet", "aedHold", "leave"], "The chest must be dry for the pads to stick; attach the AED as soon as it is there."),
+];
+// 2nd Guard: equipment, airway, AED
+const airG2 = (s1, s2) => [
+  st(s1, "setupO2", ["o2Upright", "o2Valve", "compMe"], "A standing cylinder can fall: lay it flat and never let go of it until it is down. Regulator first, then open the valve slowly."),
+  st(s2, "takeAir", ["compMe", "waitTold", "stopWatch"], "Take over the airway while your partner compresses."),
+  st("You have the airway and the AED is in your hands.", "aed", ["aedWet", "aedHold", "leave"], "Dry the chest and attach the AED."),
+];
+const emsG2 = (s, back) => [
+  st(s, "ems", [["emsLater", "911 is called at the earliest possible moment."], ["aedOnly", "Bring the O2 as well: it is part of the equipment you fetch."], "waitTold"], "Call 911 and bring the AED, O2 and kit without being asked."),
+  st(back || "You're back with the AED, O2 and kit, and 911 is on the way.", "cbEms", ["quiet", "waitTold", "leaveZone"], "Call back what is done.", { a: "ems" }),
+];
+const lastEms = st("EMS arrives.", "meetEms", ["quiet", "backChair", "leaveZone"], "Meet EMS and guide them to the victim.");
+const endHand = st("CPR continues and EMS is on the way.", "handover", ["leave2", "flatBack", "skipReport"], "Keep treating until EMS takes over.");
+const CPRV = (s) => ({ n: "Victim vomits during two-rescuer CPR", at: 99, s1: [st(s, "vomit2", ["vomitIgnore", "vomitCheck", ["vomit1", "That is the one-rescuer method. With two rescuers, compressions continue."]], "Two rescuers: compressions continue while the partner turns the head and clears the airway. Vomit is not a sign of life.", { cb: true })], at2: 99, s2: [st(s, "vomitG2", ["compMe", "vomitCheck", "waitTold"], "Turn the head and clear the airway with suction while your partner keeps compressing.", { cb: true })] });
+
+Object.assign(A, { suctionRoll: { l: "Help roll them onto their side as one unit and clear the airway with suction" }, helpOut: { l: "Kneel at the exit and help lift them out with your partner" } });
+const SC = [];
+Object.assign(A, {
+  deepBreaths: { l: "Ask them to take 2 deep breaths and tell you if anything hurts" },
+  skipBreaths: { l: "Skip it: they are breathing and talking fine" },
+  watchWarm: { l: "Keep them seated and warm (blanket over and under), keep checking them, ask who to call" },
+  swimAgain: { l: "Let them back in the pool right away" },
+  keepOut: { l: "Keep them out of the water to rest and keep watching them" },
+});
+const dnsTail = [
+  st("The deep breaths hurt and they feel short of breath.", "bodyCheck", ["skipBody", "changeRoom", "patBack"], "Do the secondary survey while the 2nd Guard sets up oxygen.", { cb: true, a: "o2 ems" }),
+  st("2nd Guard has O2 set up beside you.", "freeO2", ["bvmBreathing", "holdO2", "flatBack"], "A breathing victim gets free-flow oxygen through a pocket mask. Positive-pressure ventilation is for victims who are not breathing.", { c: "o2" }),
+  st("They are on oxygen. 2nd Guard says 911 has been called.", "monitorSeat", ["letGoHome", "flatBack", "patBack"], "Water was inhaled: monitor until EMS takes over.", { c: "ems" }),
+  st("EMS arrives.", "reportEms", ["skipReport", "leave2", "letGoHome"], "Hand over to EMS first."),
+  st("EMS has taken over.", "report", ["skipRep2", "swimAgain", "leave2"], "Every incident gets a record."),
+];
+SC.push({ id: "dns", t: "Distressed non-swimmer (breathing), deep water", pool: "25 m lane pool, 2 guards", depth: "2.5 m", victim: "Adult about 2 m from the wall, just out of reach: upright, arms pressing the water, can't call out. Conscious and breathing.",
+  steps: [
+    st("A swimmer just out of reach is vertical, arms pressing down on the water, unable to call out.", "whistle", ["silent", "shout", "noTube"], "Signal first so your partner can start the back-up role."),
+    st("2nd Guard sees your point and starts clearing the pool.", "stride", [["diveDrop", "The victim is close and you must keep eyes on them; a dive drops your tube at the edge."], ["noTube", "Take your tube: it keeps a panicking victim off you."], ["ladder", "A ladder is too slow for a drowning victim."]], "Victim is close: enter holding the tube.", { a: "clear" }),
+    st("You surface facing the swimmer, 2 m away. They lunge toward you.", "approachTube", ["swimIn", "talkFar", "treadWait"], "Approach so the victim is unlikely to grasp you."),
+    st("They are 1 m away, panicking and reaching for you.", "offerTube", ["armHold", "kickWall", "calmWait"], "Give flotation and reassurance."),
+    st("They hug the tube, coughing but breathing.", "towNear", ["towFar", "letGoWall", "towSunk"], "Head supported above the surface, shoulders at or above the water, to the closest point of safety."),
+    st("You're at the wall. The pool is now clear.", "removeHelp", ["pushUp", "walkOff", "waitEms"], "Removal is done with assistance.", { c: "clear" }),
+    st("They sit on the deck, breathing and talking in full sentences.", "abcAsk", ["skipAbc", "changeRoom", "patBack"], "Every rescue gets an ABC assessment, then victim information."),
+    st("They answer your questions and say they have no medical problems.", "deepBreaths", ["skipBreaths", "changeRoom", "patBack"], "Ask for 2 deep breaths and whether anything hurts."),
+    st("They take 2 deep breaths and feel no pain.", "bodyCheck", ["skipBody", "changeRoom", "patBack"], "After the ABCs comes the secondary survey: head-to-toe check and vital signs."),
+    st("The body check finds nothing else.", "watchWarm", ["swimAgain", "walkOff", "leaveAlone"], "Keep them warm and watched until they feel normal."),
+    st("They feel fine.", "report", ["skipRep2", "swimAgain", "leave2"], "Every incident gets a record."),
+  ],
+  g2: [
+    st("You hear 1 long whistle and see your partner stride in toward a swimmer slapping the water.", "clear", ["joinIn", "waitTold", "leaveZone"], "Start the back-up role yourself: clear the pool and keep scanning."),
+    st("Your partner is towing the swimmer to the wall. The pool is clear.", "assistIn", ["stayDeck", "joinIn", "setupO2"], "Get in the water to help with the removal."),
+    st("You're in the water beside them. 1st Guard: 'Ready, lift!'", "liftCount", ["haulAlone", "stayDeck", "waitEms"], "Move together on the leader's count."),
+    st("Your partner has the swimmer seated on the deck and is assessing them.", "kitStay", ["backChair", "walkOff", "leaveZone"], "Stay with them and keep them warm and seated."),
+    st("The swimmer feels fine.", "noteRep", ["quiet", "leaveZone", "backChair"], "Record the time and what you saw."),
+  ],
+  curves: [
+    { n: "Drowsy and vomiting", at: 8, s1: [st("While you assess, they go drowsy and stop answering, then vomit. They are breathing.", "rollClear", ["flatBack", "patBack", "compNow"], "Unresponsive but breathing: recovery position, clear the airway, then re-assess ABCs.", { cb: true })], at2: 3, s2: [st("Your partner calls: 'Unresponsive but breathing, they're vomiting!'", "suctionRoll", ["waitTold", "stayDeck", "backChair"], "Help roll them and clear the airway.", { cb: true })] },
+    { n: "Stops breathing", at: 8, del: 99, s1: [...deckDrown("They slump sideways and stop answering."), endHand], at2: 3, del2: 99, s2: [...airG2("Your partner calls: 'Not breathing, starting CPR!'", "Your partner has finished the breaths and is on compressions."), lastEms] },
+    { n: "Deep breaths hurt", at: 8, del: 99, s1: dnsTail, at2: 3, del2: 99, s2: [...emsG2("The swimmer says it hurts to breathe deeply and they are short of breath.", "You're back with the kit and AED and 911 is on the way."), st("The swimmer is still short of breath.", "setupO2", ["o2Upright", "o2Valve", "waitTold"], "Set up the O2 beside the victim: lay the cylinder flat and never let go of it while it stands.", { a: "o2" }), st("The O2 is set up and your partner has the swimmer on oxygen.", "kitStay", ["backChair", "walkOff", "leaveZone"], "Stay with them and keep them warm and seated."), lastEms] },
+    { n: "Wants back in the water", at: 9, s1: [st("They say: 'I'm fine, can I go back in?'", "keepOut", ["swimAgain", "walkOff", "leaveAlone"], "After a rescue they rest out of the water and stay under watch.", { cb: true })] },
+  ] });
+const nbRoot = [
+  st("You see an adult motionless on the bottom, 3.5 m deep, about 5 m from the wall.", "whistle", ["silent", "shout", "noTube"], "Signal first so your partner can start the back-up role."),
+  st("2nd Guard sees your point and starts clearing the pool.", "diveDrop", [["stride", "Victim is well out in deep water: dive for speed."], ["slipTube", "Victim is well out in deep water: dive for speed."], ["slide", "Slide-in entry is for a suspected spinal."]], "Distant victim: drop the tube at the edge and dive.", { a: "clear" }),
+  st("You've swum to the spot. The victim is still on the bottom, 3.5 m below.", "surfDive", ["treadWait", "tubeBack", "bottomBreaths"], "Go down and get them: breaths can't be given effectively underwater."),
+  st("You surface holding them, limp and blue.", "faceUp", ["towSunk", "waterCpr", "treadWait"], "Secure the airway above the water before you move."),
+  st("Their face is clear of the water. The pool is now clear.", "towExit", ["towFar", "waitEms", "waterCpr"], "Get to where CPR can start.", { c: "clear" }),
+  st("You reach the wall. 2nd Guard slides in beside you.", "removeTwo", ["haulAlone", "waterCpr", "waitEms"], "Remove with your back-up, protecting the head."),
+  ...deckDrown("The victim is flat on the deck."),
+  endHand,
+];
+SC.push({ id: "nb", t: "Unconscious, not breathing, deep end", pool: "25 m lane pool, 2 guards", depth: "3.5 m", victim: "Adult motionless on the bottom, about 5 m from the wall", steps: nbRoot,
+  g2: [
+    st("You hear 1 long whistle and see your partner drop the tube and dive in toward the deep end.", "clear", ["joinIn", "waitTold", "leaveZone"], "Start the back-up role yourself: clear the pool and keep scanning."),
+    ...emsG2("The pool is clear."),
+    st("Your partner surfaces with a limp swimmer and tows toward the wall.", "assistIn", ["stayDeck", "setupO2", "joinIn"], "Get in the water to help with the removal; equipment waits until the victim is out."),
+    st("You're in the water beside them. 1st Guard: 'Ready, remove!'", "liftCount", ["haulAlone", "stayDeck", "waitEms"], "Remove together on the leader's count."),
+    ...airG2("Your partner is on deck with the pocket mask on, giving 2 breaths.", "O2 and suction are ready. Your partner is on compressions."),
+    lastEms,
+  ],
+  curves: [
+    CPRV("The victim vomits during two-rescuer CPR."),
+    { n: "Vomit during the breaths", at: 11, s1: [st("Vomit comes out during your second breath. Your partner has not arrived yet.", "vomitBreath", ["vomitCheck", "vomitIgnore", "drain"], "Alone and in the breaths: clear the airway, give the breath, resume CPR. Vomit is not a sign of life, so don't re-check ABCs.", { cb: true })] },
+    { n: "Agonal gasp", at: 9, s1: [st("After 5 seconds you see one slow gasp, then nothing.", "agonal", ["callRecov", "recheck", "compNow"], "Sporadic gasps are not effective breathing.", { cb: true })] },
+    { n: "Shock delivered", at: 99, s1: [st("The AED delivers a shock.", "resume", ["pauseLong", "vomitCheck", "aedHold"], "Resume compressions immediately after a shock.", { cb: true })] },
+  ] });
+
+Object.assign(A, {
+  splintRoll: { l: "Stabilize head and spine, smooth roll-over to face up" },
+  pullRoll: { l: "Flip them over by one shoulder" },
+  liftNow: { l: "Lift them out of the water as they are" },
+  holdImm: { l: "Keep head, neck and spine still, face and airway above water" },
+  letGo: { l: "Let go of the head to grab equipment" },
+  carry: { l: "Carry with eggbeater kick, airway above the surface, immobilization kept, to the shallow end" },
+  boardOn: { l: "Slide the board under from the torso side on the 1st Guard’s direction; secure the torso before the head" },
+  headFirst: { l: "Strap the head first, then the torso" },
+  boardOut: { l: "Lead the controlled board removal on your count while maintaining head/neck alignment; your partner supports the board and torso" },
+  climbOut: { l: "Ask them to climb out by themselves" },
+  secondary: { l: "Reassess ABCs, secondary assessment, keep warm" },
+  unstrap: { l: "Unstrap them so they can sit up" },
+  stopCare: { l: "Stop care and wait for EMS" },
+  handMech: { l: "Hand over to EMS: mechanism of injury, findings, times" },
+  rollSpine: { l: "Roll them with the board as one unit, head, neck and spine kept in the position found, clear the airway" },
+  leaveVomit: { l: "Leave it: they are strapped in and breathing" },
+  lifeOver: { l: "Life over limb: remove immediately, protecting the head, and start CPR" },
+  waitBoard: { l: "Wait for the spineboard and strap them first" },
+  bystGive: { l: "Give the bystander one clear task, like keeping others back; they don't touch the head" },
+  bystHead: { l: "Hand the bystander the victim's head to hold" },
+  bystIgnore: { l: "Ignore the bystander" },
+  reassureStill: { l: "Reassure them and tell them to stay still; keep immobilizing" },
+  sitUp: { l: "Let them sit up so they can breathe easier" },
+  bringBoard: { l: "Bring the spineboard to the water's edge" },
+  jumpBoard: { l: "Jump in with the board" },
+  slideBoard: { l: "Slide in with the board, minimal waves" },
+  monitorG2: { l: "Keep them warm and still, monitor breathing, kit at hand" },
+  slideHelp: { l: "Slide in to help with the removal" },
+  observeSpineBreath: { l: "Watch for visible chest movement and immediately report any breathing change to the 1st Guard while supporting the victim’s body" },
+  headHoldBoard: { l: "Keep manual head/neck stabilization while the 2nd Guard slides the board under and secures the torso first" },
+  liftSpineAssist: { l: "Support the torso/board and lift smoothly on the 1st Guard’s count; do not pull the head or move independently" },
+  delegate911: { l: "Direct the bystander to call 911 and bring the AED while you immediately assist with removal" },
+});
+const spineDeck = (first) => deckDrown(first).map((x, i) => (i === 1 ? st(x.s, "jaw", ["tilt", "sweep", "breaths2"], "Suspected spinal: jaw thrust first. Head-tilt/chin-lift is only used if the jaw thrust can't open the airway.") : x));
+const spineBase = (extra) => [
+  st("A swimmer clips their head and floats face down.", "whistle", ["silent", "shout", "noTube"], "Signal first."),
+  st("2nd Guard starts clearing the pool.", "slide", [["stride", "Waves and a splash move a possible spinal injury."], ["headDive", "Never dive in beside a possible spinal."], ["noTube", "Take your tube."]], "Enter without making waves.", { a: "clear" }),
+  st("You ease up to the victim, still face down.", "splintRoll", [["pullRoll", "An unsupported roll twists the spine."], ["liftNow", "Roll to face up first."], ["tilt", "Don't extend the neck of a suspected spinal."]], "Stabilize, then roll face up."),
+];
+const bystCurve = (at) => ({ n: "Bystander offers help", at, s1: [st("A bystander says 'Can I help?'", "bystGive", ["bystHead", "bystIgnore", "liftNow"], "Direct the back-up lifeguard and bystander with clear, simple tasks; only trained rescuers handle the head.", { cb: true })] });
+SC.push({ id: "sp-b", t: "Suspected spinal, breathing, deep water", pool: "Pool with deep and shallow ends, 2 guards", depth: "3 m", victim: "Adult hit their head on the edge and floats face down; breathing once rolled", steps: [
+  ...spineBase(),
+  st("They are face up in your hold, groaning.", "holdImm", ["letGo", "tilt", "liftNow"], "Keep the spine immobilized throughout.", { c: "clear" }),
+  st("Your head hold is stable.", "look5", [["tilt", "Don't extend the neck of a suspected spinal."], "pulse30", "liftNow"], "As the first responder, lead the primary assessment: maintain manual head/neck stabilization while checking the airway and breathing, then communicate the result."),
+  st("They are breathing and say their neck hurts. 2nd Guard: '911 called, AED and board here.'", "carry", ["liftNow", "letGo", "climbOut"], "Continue supporting the airway and immobilization during the carry; keep communicating with your back-up.", { a: "ems", c: "ems" }),
+  st("You're in the shallows and 2nd Guard slides in with the board.", "headHoldBoard", ["headFirst", "liftNow", "letGo"], "Stay at the head: keep manual alignment and direct the board placement. The 2nd Guard handles the board and torso straps."),
+  st("They are secured on the board.", "boardOut", ["climbOut", "letGo", "haulAlone"], "Controlled removal, directed by you."),
+  st("The board is on the deck and they are breathing.", "secondary", ["stopCare", "unstrap", "leave2"], "Reassess and complete a secondary assessment."),
+  st("EMS arrives.", "handMech", ["skipReport", "unstrap", "leave2"], "Hand over the mechanism of injury."),
+], g2: [
+  st("You hear 1 long whistle and see your partner slide in toward a swimmer face down in deep water.", "clear", ["joinIn", "waitTold", "leaveZone"], "Start the back-up role yourself."),
+  ...emsG2("The pool is clear.", "You're back with the AED and kit, and 911 is on the way."),
+  st("Your partner has the swimmer face up in a stable hold. 1st Guard: 'I'm holding the head and leading the primary check. Watch their breathing and tell me if it changes.'", "observeSpineBreath", ["waitTold", "backChair", "letGo"], "Back up the first responder: watch for visible chest movement and report any change. The 1st Guard remains responsible for the primary assessment and keeps the head/neck hold."),
+  st("The 1st Guard confirms the victim is breathing and asks for the board.", "bringBoard", ["waitTold", "backChair", "joinIn"], "Bring the board to the victim; use the bystander for a safe task such as crowd control or guiding EMS."),
+  st("1st Guard: 'Bring it in.'", "slideBoard", ["jumpBoard", "headDive", "waitTold"], "Enter with a controlled slide and minimal waves, keeping the board under control."),
+  st("You're in the water. 1st Guard: 'Board under.'", "boardOn", ["headFirst", "liftNow", "letGo"], "You handle the board and torso straps while the 1st Guard maintains manual head/neck stabilization. Secure the torso before the head."),
+  st("The victim is secured. 1st Guard: 'Remove on my count.'", "liftSpineAssist", ["haulAlone", "stayDeck", "climbOut"], "Support the torso/board and lift together on the lead guard's count. The 1st Guard stays responsible for head/neck alignment."),
+  st("The board is on the deck and the victim is breathing.", "monitorG2", ["unstrap", "walkOff", "backChair"], "Stay with them until EMS arrives."), lastEms,
+], curves: [
+  { n: "Vomits on the board", at: 5, s1: [st("Still on the board, they vomit.", "rollSpine", ["tilt", "leaveVomit", "drain"], "Breathing suspected spinal who vomits: roll keeping head, neck and spine in the position found, and clear the airway.", { cb: true })], at2: 5, s2: [st("Your partner calls: 'They're vomiting!'", "rollSpine", ["tilt", "leaveVomit", "waitTold"], "Assist the lead guard with a coordinated roll as one unit; support the torso/board while the head end stays controlled, then help clear the airway.", { cb: true })] },
+  { n: "Stops breathing during the carry", at: 5, del: 99, s1: [st("Mid-carry they stop breathing.", "lifeOver", ["waitBoard", "waterCpr", "headFirst"], "Non-breathing spinal: life over limb. A board must never delay removal or CPR.", { cb: true }), ...spineDeck("The victim is flat on the deck."), endHand], at2: 2, del2: 99, s2: [st("Your partner calls: 'Not breathing, remove now!'", "slideHelp", ["waitBoard", "stayDeck", "waitTold"], "Life over limb: help remove now.", { cb: true }), st("You're in the water. 1st Guard: 'Remove now!'", "liftSpineAssist", ["haulAlone", "stayDeck", "waitEms"], "Support the torso and help remove immediately on the lead guard's count; do not delay for a board or pull the head independently."), ...airG2("Your partner is on deck giving 2 breaths.", "O2 and suction are ready. Your partner is on compressions."), lastEms] },
+  bystCurve(4),
+  { n: "Victim tries to sit up", at: 4, s1: [st("They groan and try to sit up.", "reassureStill", ["sitUp", "letGo", "tilt"], "Keep them still and reassure; maintain immobilization.", { cb: true })] },
+] });
+SC.push({ id: "sp-nb", t: "Suspected spinal, not breathing, shallow end", pool: "Community pool, 2 guards", depth: "1.1 m", victim: "Adult face down after a shallow dive", steps: [
+  ...spineBase(),
+  st("Face up. Blue lips, no response.", "jaw", ["tilt", "sweep", "waterCpr"], "Suspected spinal: jaw thrust."),
+  st("Airway is open.", "look5", ["waterCpr", "tilt", "waitBoard"], "Check breathing: it decides how you remove."),
+  st("NOT breathing. 2nd Guard: '911 called, AED on deck.'", "lifeOver", ["waitBoard", "waterCpr", "headFirst"], "Non-breathing spinal: life over limb. A spineboard must never delay removal or CPR.", { a: "ems", c: "ems clear" }),
+  ...spineDeck("The victim is flat on the deck."),
+  endHand,
+], g2: [
+  st("You hear 1 long whistle and see your partner slide in toward an adult floating face down.", "clear", ["joinIn", "waitTold", "leaveZone"], "Start the back-up role yourself."),
+  st("Your partner has the victim face up and reports no normal breathing. A bystander is at poolside.", "delegate911", ["waitTold", "waitBoard", "setupO2"], "Delegate the 911 call and AED fetch to the bystander so you can help remove the victim immediately. Do not wait for the spineboard."),
+  st("Your partner calls for removal now; the board is still on the wall.", "slideHelp", ["waitBoard", "stayDeck", "waitTold"], "Life over limb: help remove now."),
+  st("You're in the water. 1st Guard: 'Remove now!'", "liftSpineAssist", ["haulAlone", "stayDeck", "waitEms"], "Support the torso and help remove immediately on the lead guard's count; do not delay for a board or pull the head independently."),
+  ...airG2("Your partner is on deck with the pocket mask on, giving 2 breaths.", "O2 and suction are ready. Your partner is on compressions."), lastEms,
+], curves: [
+  CPRV("The victim vomits during two-rescuer CPR."), bystCurve(5),
+  { n: "Agonal gasp", at: 9, s1: [st("After 5 seconds you see one slow gasp, then nothing.", "agonal", ["callRecov", "recheck", "compNow"], "Sporadic gasps are not effective breathing.", { cb: true })] },
+  { n: "Shock delivered", at: 99, s1: [st("The AED delivers a shock.", "resume", ["pauseLong", "vomitCheck", "aedHold"], "Resume compressions immediately after a shock.", { cb: true })] },
+] });
+
+Object.assign(A, {
+  runHelp: { l: "Run over to help your partner with the victim" },
+  fast: { l: "Check FAST: ask them to smile, raise both arms and repeat a short sentence" },
+  offerWater: { l: "Offer a glass of water and wait to see if it passes" },
+  giveAsa: { l: "Give an aspirin right away" },
+  noteTime: { l: "Note the time the symptoms started (or when they were last seen normal)" },
+  waitSee: { l: "Wait ten minutes to see if it passes" },
+  stillCalm: { l: "Keep them still and comfortable, reassure them, give nothing to eat or drink" },
+  sips: { l: "Give small sips of water for their dry mouth" },
+  monCpr: { l: "Keep monitoring responsiveness and breathing, ready to start CPR if they stop breathing normally" },
+  leaveBy: { l: "Hand them to a bystander and go back to scanning" },
+  cprNow: { l: "Start CPR now to be safe" },
+  tellEms: { l: "Tell EMS what you saw, the time it started and the care given" },
+  skipDetails: { l: "Skip the details: EMS will ask the victim" },
+  walkAmb: { l: "Let them walk to the ambulance to save time" },
+  callStroke: { l: "Call 911: 'possible stroke', exact location, then bring the kit and AED to the victim" },
+  sendPatron: { l: "Ask a patron to call 911 while you stay on your chair" },
+  callHeart: { l: "Call 911: 'possible heart attack', exact location, then bring the kit and AED to the victim" },
+  coverAed: { l: "Keep scanning both zones and keep the AED within your partner's reach" },
+  sideVomit: { l: "Help them lean forward or turn onto their side so it drains, wipe their mouth" },
+  noAsa: { l: "Don't give aspirin or any medication; EMS will decide" },
+  tylenol: { l: "Give acetaminophen (Tylenol) instead" },
+  advil: { l: "Give ibuprofen (Advil) instead" },
+  restPos: { l: "Stop all activity: help them sit or lie in the position they find most comfortable" },
+  flatForce: { l: "Make them lie flat on their back" },
+  walkItOff: { l: "Tell them to walk it off" },
+  driveHosp: { l: "Drive them to the hospital yourself" },
+  asaAsk: { l: "Ask about an ASA allergy, then help them chew and swallow ASA (their own, or as your facility allows)" },
+  asaNoAsk: { l: "Give ASA without asking about allergies" },
+  asaAllergy: { l: "Don't give ASA, keep them resting, tell EMS about the allergy" },
+  aedNear: { l: "Keep the AED beside you; pads stay off unless they become unresponsive and stop breathing normally" },
+  padsOn: { l: "Attach the AED pads now just in case" },
+  aedBack: { l: "Send the AED back to its cabinet" },
+  monRest: { l: "Keep them resting and calm, stay with them, monitor responsiveness and breathing until EMS arrives" },
+  backSwim: { l: "Let them go back to swimming once the pain eases" },
+  standUp: { l: "Have them stand up to be ready for EMS" },
+  tellHeart: { l: "Tell EMS the symptoms, when they started, and the ASA given with the time" },
+  nitro: { l: "Help them take their prescribed nitroglycerin under the tongue" },
+  nitroSave: { l: "Tell them to save it for later" },
+  nitroSwallow: { l: "Have them swallow it whole with water" },
+  noDrive: { l: "Say no: 911 is on the way and treatment can start in the ambulance" },
+  yesDrive: { l: "Agree: a drive will be faster" },
+});
+const cardiacTail = (first) => [
+  st(first, "responsive", ["compNow", "cprNow", "breaths2"], "Check responsiveness first."),
+  st("No response.", "openAir", ["sweep", "breaths2", "compNow"], "Open the airway before assessing breathing."),
+  st("Airway is open.", "look5", ["pulse30", "breaths2", "compNow"], "Check breathing for 5 seconds."),
+  st("Not breathing normally.", "cprCard", [["breaths2", "A sudden collapse starts with compressions, not initial breaths."], "compOnly", "aedHold"], "Sudden collapse: compressions first, then 30:2."),
+  st("You're doing CPR. 2nd Guard arrives with O2 and suction set up: 'I've got the airway.'", "handAir", ["wavePartner", "stopWatch", "pauseLong"], "Let the 2nd Guard take the airway while you compress."),
+  st("2nd Guard has the airway and the AED is beside you.", "aed", ["aedWet", "aedHold", "leave"], "Attach the AED as soon as it is there."),
+  endHand,
+];
+const cardiacG2 = () => [...airG2("Your partner calls: 'Not breathing, starting CPR!'", "Your partner is on compressions."), lastEms];
+const medG2 = (call, bd) => [
+  st("You hear 1 long whistle and see your partner run to a patron on the deck.", "cover", ["runHelp", "waitTold", "backChair"], "Cover the water first: the 1st Guard is occupied."),
+  st("The pool is covered.", call, [["sendPatron", "You call 911 yourself."], ["emsLater", "Call as early as possible."], "aedOnly"], "Call 911 and bring the equipment without being asked."),
+  st("You're back with the AED and kit, and 911 is on the way.", "cbEms", ["quiet", "waitTold", "leaveZone"], "Call back what is done.", { a: "ems" }),
+  st(bd, "coverAed", ["leaveZone", "quiet", "runHelp"], "Keep scanning and keep the AED within reach."),
+  lastEms,
+];
+SC.push({ id: "stroke", t: "Stroke on the deck", pool: "Indoor pool deck, 2 guards", depth: "Dry deck (medical)", victim: "Older adult sits down suddenly: face droops on one side, left arm weak, speech slurred. Conscious.", steps: [
+  st("An adult stumbles and sits on the bench: slurred speech, one side of the face drooping, left arm hanging.", "whistle", ["silent", "shout", "walkOff"], "Signal first."),
+  st("2nd Guard starts covering the pool and calling 911.", "fast", ["offerWater", "giveAsa", "walkOff"], "Check FAST: Face, Arm, Speech, Time.", { a: "ems" }),
+  st("Their smile is uneven, the left arm drifts down, speech is slurred. 2nd Guard: '911 called, kit and AED here.'", "noteTime", ["giveAsa", "waitSee", "walkOff"], "Note the time symptoms started: it decides which treatments EMS can give.", { c: "ems" }),
+  st("Time noted. They say their mouth is dry and ask for a drink.", "stillCalm", ["sips", "giveAsa", "walkOff"], "Swallowing may be impaired, and you can't tell what type of stroke it is: give nothing by mouth."),
+  st("They become drowsy but are talking and breathing.", "monCpr", ["leaveBy", "sips", "cprNow"], "Stay with them and keep monitoring."),
+  st("EMS arrives.", "tellEms", ["skipDetails", "walkAmb", "leave2"], "Hand over what you saw and when it started."),
+], g2: medG2("callStroke", "Your partner is with the patron and the AED is beside them."), curves: [
+  { n: "Victim vomits", at: 4, s1: [st("They vomit.", "sideVomit", ["flatBack", "sips", "patBack"], "Keep the airway clear: help them lean forward or onto their side.", { cb: true })] },
+  { n: "Asks for aspirin", at: 3, s1: [st("They ask: 'Can I take an aspirin?'", "noAsa", ["giveAsa", "tylenol", "sips"], "Some strokes are caused by bleeding and aspirin can make them worse. Give nothing by mouth.", { cb: true })] },
+  { n: "Collapses", at: 4, del: 99, s1: cardiacTail("They slump sideways and stop answering."), at2: 3, del2: 99, s2: cardiacG2() },
+] });
+SC.push({ id: "heart", t: "Heart attack on the deck", pool: "Indoor pool deck, 2 guards", depth: "Dry deck (medical)", victim: "Older adult with chest pressure, sweating and nausea after climbing out. Conscious.", steps: [
+  st("An adult sits down, pale and sweating, pressing their chest.", "whistle", ["silent", "shout", "walkOff"], "Signal first."),
+  st("2nd Guard starts covering the pool and calling 911.", "restPos", ["flatForce", "walkItOff", "driveHosp"], "Stop activity and let them find the most comfortable position.", { a: "ems" }),
+  st("2nd Guard: '911 called, kit and AED here.'", "asaAsk", ["asaNoAsk", "tylenol", "advil"], "Lifeguards assist with medication rather than hand it out, and ASA is never replaced by other pain medication.", { c: "ems" }),
+  st("They have chewed the ASA.", "aedNear", ["padsOn", "aedBack", "standUp"], "Pads go on only if they become unresponsive and stop breathing normally."),
+  st("The pain eases a little.", "monRest", ["backSwim", "standUp", "leaveBy"], "Keep resting and monitoring until EMS arrives."),
+  st("EMS arrives.", "tellHeart", ["skipDetails", "walkAmb", "leave2"], "Hand over symptoms, onset time and ASA given."),
+], g2: medG2("callHeart", "Your partner is with the patron and the AED is beside them."), curves: [
+  { n: "Allergic to aspirin", at: 2, del: 1, s1: [st("Before you offer ASA, they say they are allergic to it.", "asaAllergy", ["giveAsa", "tylenol", "advil"], "Never give ASA to someone who is allergic.", { cb: true })] },
+  { n: "Has nitroglycerin", at: 2, s1: [st("They have prescribed nitroglycerin in their bag.", "nitro", ["nitroSave", "nitroSwallow", "flatForce"], "Help them take their own prescribed medication under the tongue.", { cb: true })] },
+  { n: "Friend wants to drive", at: 1, s1: [st("A friend says: 'I'll drive him, it's faster.'", "noDrive", ["yesDrive", "walkItOff", "driveHosp"], "Call 911 rather than drive: treatment can begin in the ambulance.", { cb: true })] },
+  { n: "Collapses", at: 3, del: 99, s1: cardiacTail("They slump over: unresponsive."), at2: 3, del2: 99, s2: cardiacG2() },
+] });
+
+Object.assign(A, {
+  hvAssess: { l: "Introduce yourself and ask permission, ask what's happening and about medical problems, check for chest pain, asthma or injury, and do the ABCs" },
+  calmDown: { l: "Tell them loudly to calm down and stop breathing so fast" },
+  leaveAlone: { l: "Leave them alone to calm down" },
+  paperBag: { l: "Have them breathe into a paper bag" },
+  slowBreaths: { l: "Speak calmly and reassure them, encourage slow, steady breaths with them" },
+  holdBreath: { l: "Have them hold their breath for two minutes" },
+  quietSit: { l: "Help them sit comfortably and move them to a quiet area away from the crowd" },
+  lieFlat: { l: "Lie them flat on the deck" },
+  crowdMid: { l: "Keep them in the middle of the deck where everyone can see" },
+  hvWatch: { l: "Stay with them and watch for worsening signs; check they feel normal before they leave" },
+  dismiss: { l: "Tell them it's just a panic attack and leave them" },
+  escalate: { l: "Signal for 911: it hasn't settled after a few minutes" },
+  waitMore: { l: "Wait another half hour" },
+  heartSwitch: { l: "Treat as a possible heart attack: stop activity, signal for 911, rest in the most comfortable position" },
+  asthmaSwitch: { l: "Treat as an asthma attack: sit upright, help them use their reliever inhaler" },
+  unresp: { l: "Check responsiveness and breathing, and start CPR if they are not breathing normally" },
+  report: { l: "Collect their details and complete the incident report" },
+  noteRep: { l: "Note the time and what you saw for the incident report" },
+  kitNear: { l: "Bring the first aid kit and stay near, scanning both zones" },
+  crowdBack: { l: "Keep patrons back and keep scanning" },
+  crowdAround: { l: "Invite patrons to gather round and help" },
+  calmAir: { l: "Reassure them, sit them upright, encourage slow breathing and loosen tight clothing" },
+  changeAlone: { l: "Take them to the change room to rest alone" },
+  inhaler: { l: "Help them find and use their own blue reliever inhaler, with a spacer if they have one" },
+  waitInh: { l: "Wait for EMS before giving anything" },
+  keepPuffs: { l: "Keep giving puffs every few minutes, or as their action plan says, and stay with them" },
+  stopPuffs: { l: "Stop the puffs: it isn't working" },
+  worsen: { l: "Tell 911 it is getting worse and follow the operator's instructions; keep them upright" },
+  waitColour: { l: "Wait to see if the colour returns" },
+  tellAsthma: { l: "Tell EMS what happened, the puffs given and the times" },
+  callAsthma: { l: "Call 911: 'severe asthma attack, struggling to speak', exact location, then bring the kit to the victim" },
+  fetchInh: { l: "Find their reliever inhaler and spacer and bring it to your partner" },
+  noInh: { l: "Keep them upright and calm, 911 is on the way, follow the operator's instructions" },
+  searchLock: { l: "Search lockers for pills" },
+  stepBack: { l: "Ask patrons to step back to give them space and air" },
+  reportNoInh: { l: "Tell your partner there is no inhaler and keep patrons back" },
+});
+const hvHeart = [
+  st("They say their chest feels tight and their left arm aches.", "heartSwitch", ["paperBag", "calmDown", "backSwim"], "Never assume hyperventilation: chest pain and arm pain are a possible heart attack."),
+  st("2nd Guard: '911 called, kit and AED here.'", "asaAsk", ["asaNoAsk", "tylenol", "advil"], "ASA is chewed and swallowed."),
+  st("They have chewed the ASA.", "monRest", ["backSwim", "standUp", "leaveBy"], "Keep resting and monitoring until EMS arrives."),
+  st("EMS arrives.", "tellHeart", ["skipDetails", "walkAmb", "leave2"], "Hand over symptoms, onset time and ASA given."),
+];
+SC.push({ id: "hv", t: "Hyperventilation on the deck", pool: "Indoor pool deck, 2 guards", depth: "Dry deck (medical)", victim: "Swimmer on the bench, breathing fast and deep, tingling hands, frightened. Conscious.", steps: [
+  st("You see a swimmer on the bench breathing fast and deep.", "signalMinor", ["silent", "longWhistle", "leaveAlone"], "The minor injury signal tells your partner to keep guarding and cover your zone while you respond. A pool-clearing whistle is for a major emergency."),
+  st("Your partner has covered your zone. The swimmer on the bench is breathing fast and deep, says 'I can't breathe' and their hands are tingling.", "hvAssess", ["calmDown", "leaveAlone", "paperBag"], "Don't assume: ask about chest pain, asthma or injury and assess ABCs."),
+  st("No chest pain, no asthma, no injury. They are frightened.", "slowBreaths", ["paperBag", "holdBreath", "calmDown"], "Reassure and encourage slow, steady breaths. A paper bag can lower oxygen and is not recommended."),
+  st("Their breathing is a little slower.", "quietSit", ["lieFlat", "crowdMid", "backSwim"], "Sit them comfortably in a quiet area."),
+  st("After a few minutes their breathing is back to normal.", "hvWatch", ["backSwim", "leaveAlone", "dismiss"], "Stay with them until they feel normal."),
+  st("They feel fine.", "report", ["skipRep2", "backSwim", "leave2"], "Every incident gets a record."),
+], g2: [
+  st("Your partner gives the minor injury signal (keep guarding) and goes to a swimmer on the bench breathing fast.", "cover", ["runHelp", "waitTold", "backChair"], "Keep guarding: the minor injury signal means you cover the water while your partner responds."),
+  st("Your partner is reassuring the swimmer.", "kitNear", ["leaveZone", "quiet", "backChair"], "Bring the kit and stay near while covering both zones."),
+  st("Patrons are starting to look over.", "crowdBack", ["crowdAround", "leaveZone", "quiet"], "Give the swimmer a quiet space."),
+  st("They feel fine.", "noteRep", ["quiet", "leaveZone", "backChair"], "Record the time and what you saw."),
+], curves: [
+  { n: "Doesn't settle", at: 4, s1: [st("Several minutes pass and they are still breathing fast.", "escalate", ["waitMore", "paperBag", "backSwim"], "Call 911 if it doesn't stop after a few minutes.", { cb: true })], at2: 3, s2: [st("Your partner signals: still not settling.", "ems", [["emsLater", "911 is called at the earliest possible moment."], ["aedOnly", "Bring the O2 as well."], "waitTold"], "Call 911 and bring the equipment.", { cb: true })] },
+  { n: "Chest pain", at: 2, del: 99, s1: hvHeart, at2: 1, del2: 99, s2: [st("Your partner signals: possible heart attack.", "callHeart", ["emsLater", "aedOnly", "sendPatron"], "Call 911 and bring the kit and AED.", { cb: true }), st("You're back with the AED and kit.", "cbEms", ["quiet", "waitTold", "leaveZone"], "Call back what is done.", { a: "ems" }), st("Your partner is with them.", "coverAed", ["leaveZone", "quiet", "runHelp"], "Keep scanning, AED within reach."), lastEms] },
+  { n: "Goes limp", at: 4, del: 99, s1: [st("They go limp and stop responding.", "unresp", ["paperBag", "waitMore", "backSwim"], "Unresponsive means 911 and checking breathing.", { cb: true }), ...cardiacTail("They are unresponsive.").slice(1)], at2: 3, del2: 99, s2: [...cardiacG2()] },
+] });
+SC.push({ id: "asthma", t: "Severe asthma attack", pool: "Indoor pool deck, 2 guards", depth: "Dry deck (medical)", victim: "Swimmer wheezing on the edge, can say only two or three words at a time. Conscious.", steps: [
+  st("A swimmer on the edge is wheezing hard and can only say two or three words.", "whistle", ["silent", "shout", "walkOff"], "Struggling to speak means 911 right away: signal first."),
+  st("2nd Guard starts covering the pool and calling 911.", "calmAir", ["lieFlat", "changeAlone", "holdBreath"], "Calm them, sit them upright, loosen tight clothing.", { a: "ems" }),
+  st("They point to their bag: 'blue inhaler'. 2nd Guard: '911 called.'", "inhaler", ["paperBag", "waitInh", "sips"], "Help them use their own reliever; a spacer helps.", { c: "ems" }),
+  st("They've had the puffs. Still wheezing.", "keepPuffs", ["stopPuffs", "lieFlat", "backSwim"], "With no improvement, keep going per their plan, or every few minutes, until help arrives."),
+  st("Their lips look bluish and they can't speak.", "worsen", ["waitColour", "lieFlat", "changeAlone"], "Blue lips or being unable to speak means calling 911 immediately.", { a: "o2" }),
+  st("2nd Guard has O2 set up beside you.", "freeO2", ["bvmBreathing", "holdO2", "lieFlat"], "Oxygen helps in respiratory emergencies: a breathing victim gets it free-flow through a pocket mask.", { c: "o2" }),
+  st("EMS arrives.", "tellAsthma", ["skipDetails", "walkAmb", "leave2"], "Hand over what happened and the puffs given."),
+], g2: [
+  st("You hear 1 long whistle and see your partner run to a swimmer wheezing on the edge.", "cover", ["runHelp", "waitTold", "backChair"], "Cover the water first."),
+  st("The pool is covered.", "callAsthma", [["emsLater", "Struggling to speak means 911 right away."], ["sendPatron", "You call 911 yourself."], "aedOnly"], "Call 911 immediately and bring the kit."),
+  st("You're back and 911 is on the way.", "cbEms", ["quiet", "waitTold", "leaveZone"], "Call back what is done.", { a: "ems" }),
+  st("The swimmer points toward their bag.", "fetchInh", ["quiet", "leaveZone", "backChair"], "Get their inhaler and spacer to your partner."),
+  st("The swimmer's lips look bluish.", "setupO2", ["o2Upright", "o2Valve", "waitTold"], "Set up the O2 beside the victim: lay the cylinder flat and never let go of it while it stands.", { a: "o2" }),
+  lastEms,
+], curves: [
+  { n: "No inhaler", at: 2, del: 1, s1: [st("Their bag has no inhaler.", "noInh", ["lieFlat", "paperBag", "searchLock"], "No inhaler means 911 and keeping them upright and calm.", { cb: true })], at2: 3, del2: 1, s2: [st("You find their bag: no inhaler inside.", "reportNoInh", ["searchLock", "leaveZone", "quiet"], "Tell your partner and keep patrons back.", { cb: true })] },
+  { n: "No improvement", at: 3, del: 2, s1: [st("After the puffs there is no improvement.", "worsen", ["stopPuffs", "lieFlat", "waitColour"], "No improvement: tell 911 and keep them upright.", { cb: true, a: "o2" })] },
+  { n: "Crowd gathers", at: 1, s1: [st("Patrons crowd around.", "stepBack", ["crowdAround", "walkOff", "changeAlone"], "Give them space and air.", { cb: true })], at2: 3, s2: [st("Patrons crowd around your partner.", "crowdBack", ["crowdAround", "leaveZone", "quiet"], "Keep patrons back.", { cb: true })] },
+  { n: "Goes unresponsive", at: 4, del: 99, s1: cardiacTail("They slump and stop responding."), at2: 3, del2: 99, s2: cardiacG2() },
+] });
+SC.forEach((s) => { s.role = 1; });
+const ROLE_GUIDES = {
+  dns: {
+    first: "Lead the rescue: signal, make the approach and rescue, support/tow the swimmer, then assess and care for them. Keep contact with the victim and direct your partner when removal or further care is needed.",
+    second: "Back up immediately: cover the zone the first guard leaves and clear the pool when called for. Enter to assist with safe removal on the lead guard’s count; then stay with the victim, help monitor them, bring the kit if needed, and record what you observed."
+  },
+  nb: {
+    first: "Lead the submerged-victim rescue. Signal, recover and support the victim, establish the airway and assess breathing, then direct removal. If they are not breathing normally, get them onto the deck and begin the required resuscitation without avoidable delay.",
+    second: "Provide immediate back-up: clear the pool, activate EMS, and bring the AED, first-aid kit and oxygen. Assist with rapid removal; once on deck, take the airway/equipment role when directed while the first guard performs compressions. Keep communicating and follow the AED prompts."
+  },
+  "sp-b": {
+    first: "Lead responder at the head: maintain manual in-line head/neck stabilization, lead the primary assessment (including airway and breathing), and communicate the findings. Keep control of the head through board placement and lead the coordinated removal.",
+    second: "Back-up lifeguard: clear/cover the pool, call 911, bring the board and required equipment, and assist with victim support and removal. While the first guard holds the head and leads the primary check, watch for visible breathing changes and report them. Handle the board and torso straps; do not take over or disturb the head hold. Give the bystander a safe task such as crowd control or guiding EMS."
+  },
+  "sp-nb": {
+    first: "Maintain manual head/neck support and lead the primary assessment. If the victim is not breathing normally, prioritize immediate removal and CPR; do not let a spineboard delay life-saving care. Direct your partner and keep the head protected during the move.",
+    second: "Clear the pool. Once the first guard reports no normal breathing, delegate the 911 call and AED fetch to the bystander if available, then immediately help remove the victim—do not wait for a board. On deck, take the assigned airway/AED role while the first guard starts CPR, and keep the team communicating."
+  },
+  stroke: {
+    first: "Lead the assessment and care: recognize FAST signs, note the symptom-onset time, keep the victim comfortable, give nothing by mouth, monitor for changes and hand over to EMS.",
+    second: "Cover the pool first, call 911 with the exact location, bring the AED and first-aid kit, and confirm the call. Then maintain supervision and crowd control, keep equipment within reach and guide EMS to the victim."
+  },
+  heart: {
+    first: "Lead victim care: stop activity, let the person rest in their most comfortable position, assess medication/allergy information as trained, monitor them and prepare a clear handover for EMS.",
+    second: "Cover the pool, call 911 with the exact location, bring the first-aid kit and AED, and confirm the call. Keep the pool supervised, keep the AED nearby and help maintain a calm, clear space around the victim."
+  },
+  hv: {
+    first: "Respond to the patron, assess for serious causes rather than assuming anxiety, reassure them, coach steady breathing and monitor. Escalate if symptoms persist or new warning signs appear; complete the incident report.",
+    second: "Maintain coverage of both zones while your partner responds. Bring the first-aid kit and stay close enough to assist, protect the patron’s privacy and keep the crowd back. If the situation escalates, call 911 and bring the required equipment."
+  },
+  asthma: {
+    first: "Lead care: assess the person, keep them upright and calm, help them use their own reliever inhaler/spacer, monitor closely and follow the emergency plan. Provide oxygen only within your training and facility procedures.",
+    second: "Cover/clear the pool as required, call 911 for severe symptoms, bring the first-aid kit and oxygen, and locate the person’s inhaler/spacer. Keep patrons back, report any worsening and remain ready to assist."
+  },
+  default: {
+    first: "Lead the response: assess and support the victim, communicate findings, direct the team and continue monitoring.",
+    second: "Provide immediate back-up: protect supervision, activate EMS when required, bring equipment, assist with victim support/removal and communicate changes to the lead guard."
+  }
+};
+const SCENARIOS = SC;
+Object.assign(A, { switchNow: { l: "Call 'switch' at about 2 minutes and swap roles quickly" }, switchTake: { l: "Switch roles on the call: you take over compressions, your partner takes the airway" }, switchNo: { l: "Keep your role and tell your partner to push through" }, switchStop: { l: "Stop CPR for a minute to swap" } });
+const SW = { n: "Time to switch", at: 99, s1: [st("About 2 minutes of CPR have passed and you are tiring.", "switchNow", ["switchNo", "switchStop", "pauseLong"], "Rescuers switch about every 2 minutes with minimal interruption.", { cb: true })], at2: 99, s2: [st("Your partner calls: 'Switch!'", "switchTake", ["switchNo", "switchStop", "waitTold"], "Switch on the call with minimal interruption.", { cb: true })] };
+const CR = { n: "Crowd gathers", at: 1, s1: [st("Patrons crowd around.", "stepBack", ["crowdAround", "walkOff", "changeAlone"], "Give them space and keep them calm.", { cb: true })], at2: 3, s2: [st("Patrons crowd around your partner.", "crowdBack", ["crowdAround", "leaveZone", "quiet"], "Keep patrons back.", { cb: true })] };
+SC.find((s) => s.id === "nb").curves.push(SW); SC.find((s) => s.id === "sp-nb").curves.push(SW);
+SC.find((s) => s.id === "stroke").curves.push(CR); SC.find((s) => s.id === "heart").curves.push(CR);
+
+// One action per answer. Overrides of earlier labels, then new single-action blocks.
+const L = (o) => Object.entries(o).forEach(([k, l]) => { if (A[k]) A[k].l = l; });
+L({
+  handAir: "Let your partner take over the airway", faceUp: "Get their face above the water", towNear: "Tow to the nearest exit, head and shoulders above the surface",
+  surfDive: "Surface dive to the victim", gloves: "Put on gloves", breaths2: "Give 2 rescue breaths through the mask, watch for chest rise", offerTube: "Push the tube to them",
+  kitStay: "Stay close with the kit", holdImm: "Keep their head, neck and spine still", carry: "Carry them to the shallow end with an eggbeater kick, airway above the surface",
+  lifeOver: "Remove them from the water immediately, protecting the head", bystGive: "Give the bystander one clear task, like keeping others back",
+  keepPuffs: "Help them take more puffs every few minutes, or as their plan says", worsen: "Tell 911 it is getting worse", noInh: "Keep them upright and calm until 911 arrives",
+  reportNoInh: "Tell your partner there is no inhaler", coverAed: "Keep scanning both zones", monRest: "Stay with them and monitor responsiveness and breathing",
+  hvWatch: "Stay with them and watch for worsening signs", asaAllergy: "Don't give ASA: they are allergic", report: "Complete the incident report", kitNear: "Bring the first aid kit and stay near",
+  crowdBack: "Keep patrons back", reportEms: "Hand over to EMS", secondary: "Do a secondary assessment", o2Upright: "Leave the cylinder standing and let go of it",
+  takeAir: "Take over the airway: 2 breaths after every 30 compressions", stillCalm: "Keep them still and comfortable",
+  callStroke: "Call 911 and say 'possible stroke' with the exact location", callHeart: "Call 911 and say 'possible heart attack' with the exact location",
+  callAsthma: "Call 911 and say 'severe asthma attack, struggling to speak' with the exact location", slowBreaths: "Speak calmly and reassure them",
+  asaAsk: "Help them chew and swallow ASA (their own, or as your facility allows)", monitorSeat: "Keep checking ABCs until EMS takes over", suctionRoll: "Help roll them onto their side",
+  vomitBreath: "Turn the head and clear the airway", heartSwitch: "Treat it as a possible heart attack and signal for 911", boardOn: "Slide the board under them",
+  inhaler: "Help them find their reliever inhaler", calmAir: "Reassure them", rollSpine: "Roll them with the board as one unit, head, neck and spine kept in the position found",
+  rollClear: "Roll them into the recovery position", watchWarm: "Keep them warm with a blanket over and under", abcAsk: "Do the ABC assessment", hvAssess: "Ask what is happening and about chest pain, asthma or injury",
+  setupO2: "Start setting up the O2 before the victim is out", bodyCheck: "Do a head-to-toe body check", aedNear: "Keep the AED beside you, pads off for now",
+  explain: "Explain they need an EMS assessment after inhaling water", fetchInh: "Bring their reliever inhaler and spacer to your partner", headFirst: "Strap the head first",
+  heartSwitch: "Signal for 911: possible heart attack", hvAssess: "Ask what is happening", monitorSeat: "Keep them seated and keep checking ABCs", quietSit: "Help them sit comfortably",
+  stillCalm: "Keep them still and comfortable", secondary: "Do a secondary assessment", calmAir: "Reassure them", slowBreaths: "Speak calmly and reassure them",
+  aedClear: "Stand clear while it analyzes", sideVomit: "Help them lean forward or turn onto their side so it drains", reassureStill: "Reassure them and tell them to stay still",
+  monitorG2: "Keep them warm and still", breathNow: "Give the breath you were in the middle of",
+});
+
+// Build-time expansion: one bundled step becomes several one-action steps.
+const ws = (o, rep = {}) => o.w.map((k) => { k = rep[k] || k; return o.y[k] ? [k, o.y[k]] : k; });
+const X = (o, k, w, r) => st(o.s, k, w, r, { a: o.a.join(" "), c: o.c.join(" "), cb: o.cb });
+const T = (s, k, w, r) => st(s, k, w, r);
+const callX = (key2) => (o) => [X(o, o.k, ws(o, { aedOnly: "quiet" }), "Call 911 with the exact location."), T("911 is on the way.", key2, [["kitLeave", "The equipment has to reach the victim."], "waitTold", "backChair"], "Bring the equipment to the victim without being asked.")];
+const EXP = {
+  ems: (o) => [X(o, "call911", ws(o, { aedOnly: "quiet" }), "Call 911 at the earliest possible moment."), T("911 is on the way.", "fetchKit", [["aedOnly", "Bring the O2 as well: it is part of the equipment you fetch."], "waitTold", "backChair"], "Bring the AED, O2 and kit to the exit without being asked.")],
+  callStroke: callX("kit2"), callHeart: callX("kit2"), callAsthma: callX("kitOnly"),
+  aed: (o) => [X(o, "aedDry", ["aedWet", "aedHold", "leave"], "The chest must be dry for the pads to stick."), T("The chest is dry.", "aedPads", ["padsLater", "aedHold", "leave"], "Attach the pads as soon as the chest is dry."), T("The pads are on.", "aedClear", ["aedTouch", "leave", "aedHold"], "Nobody touches the victim while the AED analyzes."), T("It has finished analyzing.", "aedFollow", ["aedHold", "leave", "aedTouch"], "Follow the AED prompts: shock if advised, then resume compressions.")],
+  setupO2: (o) => [X(o, "layO2", ["o2Upright", "o2Knees", "o2Lean"], "A standing cylinder can fall: lay it flat on the ground and never let go of it until it is down."), T("The cylinder is flat on the ground.", "regO2", ["o2Valve", "skipReg", "waitTold"], "Attach the regulator before opening the valve."), T("The regulator is on.", "openO2", ["openFull", "skipGauge", "waitTold"], "Open the valve slowly and check the gauge.")],
+  takeAir: (o) => [X(o, "bvmCon", ["bvmCold", "waitTold", "stopWatch"], "Connect the BVM to the O2 at 15 L/min."), T("The BVM is connected to the O2.", "takeAir", ws(o), "Take over the airway while your partner compresses.")],
+  endHand: null,
+  handover: (o) => [X(o, "keepTreat", ["leave2", "pauseLong", "leave"], "Keep treating until EMS takes over."), T("EMS takes over.", "handoverTxt", ["skipReport", "leave2", "skipDetails"], "Hand over the times, care given and history.")],
+  surfDive: (o) => [X(o, "surfDive", ws(o), "Go down and get them: breaths can't be given effectively underwater."), T("You are beside them on the bottom.", "graspUp", ["waterCpr", "towSunk", "treadWait"], "Grasp them securely and bring them up fast.")],
+  gloves: (o) => [X(o, "gloves", ws(o), "A barrier goes on before your breaths."), T("Gloves are on.", "maskReady", ["mouthBare", "compFirst", "compOnly"], "Have the pocket mask with the one-way valve ready.")],
+  vomitBreath: (o) => [X(o, "vomitBreath", ws(o), "Alone and in the breaths: clear the airway first."), T("The airway is clear.", "breathNow", ["reABC", "pauseLong", "vomitCheck"], "Give the breath you were in the middle of."), T("The breath is given.", "cprBack", ["reABC", "pauseLong", "stopWatch"], "Resume CPR. Vomit is not a sign of life, so don't re-check ABCs.")],
+  rollClear: (o) => [X(o, "rollClear", ws(o), "Unresponsive but breathing: recovery position."), T("They are on their side.", "clearVom", ["drain", "leaveAlone", "walkOff"], "Clear the airway, with suction if needed."), T("The airway is clear.", "reABC", ["skipAbc", "walkOff", "patBack"], "Then re-assess ABCs.")],
+  suctionRoll: (o) => [X(o, "suctionRoll", ws(o), "Help roll them onto their side."), T("They are on their side.", "suctionAir", ["waitTold", "stayDeck", "backChair"], "Clear the airway with suction.")],
+  rollSpine: (o) => [X(o, "rollSpine", ws(o), "Keep the head, neck and spine in the position found."), T("They are on their side.", "clearVom", ["leaveVomit", "tilt", "drain"], "Clear the airway, with suction if needed.")],
+  boardOn: (o) => [X(o, "boardOn", ["liftNow", "letGo", "climbOut"], "Slide the board under while the head stays held."), T("The board is under them.", "strapTorso", ["headFirst", "liftNow", "letGo"], "Secure the torso before the head."), T("The torso is strapped.", "strapHead", ["headNo", "climbOut", "letGo"], "Then secure the head.")],
+  secondary: (o) => [X(o, "reassessAbc", ws(o), "Reassess the ABCs first."), T("The ABCs are stable.", "secondary", ["stopCare", "unstrap", "leave2"], "Complete a secondary assessment."), T("The assessment is done.", "inWarm", ["unstrap", "walkOff", "leave2"], "Keep them warm.")],
+  abcAsk: (o) => [X(o, "intro", ["noIntro", "skipAbc", "patBack"], "Introduce yourself and ask permission before you touch them."), T("They say yes, go ahead.", "abc", ["skipAbc", "changeRoom", "patBack"], "Every rescue gets an ABC assessment."), T("Airway, breathing and circulation are fine.", "askWhat", ["skipAsk", "changeRoom", "patBack"], "Ask what happened and about medical problems.")],
+  hvAssess: (o) => [X(o, "intro", ["noIntro", "calmDown", "leaveAlone"], "Introduce yourself and ask permission."), T("They nod.", "hvAsk", ["skipAsk", "paperBag", "calmDown"], "Don't assume: ask about chest pain, asthma or injury."), T("No chest pain, no asthma, no injury.", "abc", ["skipAbc", "leaveAlone", "calmDown"], "Then assess the ABCs.")],
+  offerTube: (o) => [X(o, "offerTube", ws(o), "Give flotation."), T("They have the tube in their hands.", "reassureTow", ["calmWait", "dismiss", "talkFar"], "Reassure them before you tow.")],
+  watchWarm: (o) => [X(o, "watchWarm", ws(o), "Keep them warm and watched."), T("They are warm and settled.", "askCall", ["leaveAlone", "walkOff", "backChair"], "Ask who should be called for them.")],
+  asaAsk: (o) => [X(o, "asaCheck", ws(o), "Ask about an allergy before giving ASA."), T("They say they are not allergic to anything.", "asaGive", ["tylenol", "advil", "waitSee"], "ASA is chewed and swallowed; it is never replaced by other pain medication.")],
+  stillCalm: (o) => [X(o, "nothingMouth", ws(o), "Swallowing may be impaired, and you can't tell what type of stroke it is: give nothing by mouth."), T("They settle.", "stillCalm", ["walkOff", "flatForce", "backSwim"], "Keep them still and comfortable.")],
+  heartSwitch: (o) => [X(o, "heartSwitch", ws(o), "Never assume hyperventilation: chest pain and arm pain are a possible heart attack."), T("Your partner is calling 911.", "restPos", ["flatForce", "walkItOff", "driveHosp"], "Stop activity and let them find the most comfortable position.")],
+  slowBreaths: (o) => [X(o, "slowBreaths", ["calmDown", "leaveAlone", "dismiss"], "Reassure them first."), T("They are listening to you.", "coachBreath", ["paperBag", "holdBreath", "lieFlat"], "Breathe slowly and steadily with them. A paper bag is not recommended.")],
+  quietSit: (o) => [X(o, "quietSit", ["lieFlat", "backSwim", "walkItOff"], "Sit them comfortably."), T("They are seated.", "quietMove", ["crowdMid", "leaveAlone", "backSwim"], "Move them to a quiet area away from the crowd.")],
+  calmAir: (o) => [X(o, "calmAir", ws(o), "Calm comes first."), T("They are calmer.", "sitUp2", ["lieFlat", "changeAlone", "crowdMid"], "Sit them upright to open the airway."), T("They are upright.", "loosen", ["loosenNo", "holdBreath", "changeAlone"], "Loosen tight clothing.")],
+  inhaler: (o) => [X(o, "findInh", ["paperBag", "waitInh", "searchLock"], "Help them find their own reliever inhaler."), T("You have their blue inhaler.", "useInh", ["waitInh", "sips", "stopPuffs"], "Help them use it, with a spacer if they have one.")],
+};
+delete EXP.endHand;
+const expand = (tr) => tr.flatMap((o) => (EXP[o.k] ? EXP[o.k](o) : [o]));
+</script>
+<script>const{useState,useEffect,useRef,useMemo}=React,shuffle=t=>{t=[...t];for(let a=t.length-1;a>0;a--){const n=Math.floor(Math.random()*(a+1));[t[a],t[n]]=[t[n],t[a]]}return t},pickCurve=(t,a)=>{const n=t.curves.filter(l=>a===2?l.s2:l.s1);return window.__curve!==void 0?window.__curve<0?null:n[window.__curve%n.length]:n[Math.floor(Math.random()*n.length)]||null},buildSteps=(t,a,n)=>{const l=a===2?t.g2:t.steps,b=n&&(a===2?n.s2:n.s1);if(!b)return expand(l);const s=Math.min(a===2?n.at2:n.at,l.length-1),m=(a===2?n.del2:n.del)||0;return expand([...l.slice(0,s),...b,...l.slice(s+m)])};window.buildSteps=buildSteps,window.pickCurve=pickCurve;const load=()=>{try{return JSON.parse(localStorage.getItem("nl-trainer")||"{}")}catch{return{}}};function Run({sc:t,role:a,onFinish:n,onNext:l,onRetry:b}){const[s,m]=useState(0),[r,p]=useState([]),[h,y]=useState({}),[o,c]=useState(!1),[N,C]=useState(!1),R=useRef(null),[g]=useState(()=>pickCurve(t,a)),w=useMemo(()=>buildSteps(t,a,g),[t,a,g]),v=s>=w.length,d=w[s],O=useMemo(()=>v?[]:shuffle([d.k,...d.w]),[t,a,s]);function I(e){if(v||!O.includes(e))return;if(e!==d.k){const u=r[r.length-1];if(u&&!u.ok&&u.i===s&&u.k===e)return;p([...r,{k:e,i:s,ok:!1,cb:d.cb,s:d.s,why:d.y[e]||d.r}]);return}const i={...h};A[e].done&&(i[A[e].done]="done");const k=w[s+1];k&&(k.a.forEach(u=>{i[u]="pending"}),k.c.forEach(u=>{i[u]&&(i[u]="done")}));const E=[...r,{k:e,i:s,ok:!0,cb:d.cb,s:d.s}];p(E),y(i),m(s+1),C(!1),k||n(E.filter(u=>!u.ok).length)}function G(e){const i={...h};A[d.k].done&&(i[A[d.k].done]="done");const k=w[s+1];k&&(k.a.forEach(u=>{i[u]="pending"}),k.c.forEach(u=>{i[u]&&(i[u]="done")}));const E=[...r,{k:d.k,i:s,ok:e,cb:d.cb,s:d.s,why:d.r}];p(E),y(i),m(s+1),C(!1),k||n(E.filter(u=>!u.ok).length)}useEffect(()=>{r.length&&R.current.scrollIntoView({block:"center",behavior:"smooth"})},[r.length]);const f=Object.keys(h),M=f.some(e=>h[e]==="pending"),T=f.length?M?a===1?"Working, awaiting call-back":"Working, call back when done":"Tasks confirmed":"Scanning / Unassigned",S=r.filter(e=>!e.ok);return React.createElement(React.Fragment,null,React.createElement("div",{className:"top"},React.createElement("section",{className:"card"},React.createElement("div",{className:"row"},React.createElement("span",{className:"role r"+a},"You are ",a===1?"1st":"2nd"," Guard")),React.createElement("h2",null,t.t),React.createElement("dl",null,React.createElement("dt",null,"Pool"),React.createElement("dd",null,t.pool),React.createElement("dt",null,"Depth"),React.createElement("dd",null,t.depth),React.createElement("dt",null,"Victim"),React.createElement("dd",null,t.victim),React.createElement("dt",null,"Twist"),React.createElement("dd",null,g?v?g.n:"One random curveball is hidden in this run":"None this run")),React.createElement("div",{className:"role-guide"},React.createElement("strong",null,a===1?"1st Guard — Lead responder":"2nd Guard — Back-up lifeguard"),React.createElement("p",null,(ROLE_GUIDES[t.id]||ROLE_GUIDES.default)[a===1?"first":"second"]))),React.createElement("aside",{className:"card badge "+(f.length?M?"wait":"ok":"idle"),"aria-live":"polite"},React.createElement("strong",null,"Team coordination: ",T),f.map(e=>React.createElement("div",{className:"task "+h[e],key:e},React.createElement("span",null,h[e]==="done"?"\u2713":"\u2026")," ",TASKS[e],React.createElement("em",null,h[e]==="done"?"confirmed":"in progress"))))),React.createElement("main",{className:"canvas"},r.map((e,i)=>React.createElement("div",{className:"link",key:i},(i===0||r[i-1].i!==e.i)&&React.createElement("p",{className:"cond"},e.cb&&React.createElement("b",{className:"cb"},"\u26A1 Curveball "),e.s),React.createElement("div",{className:"node "+(e.ok?"green":"red")},React.createElement("span",null,e.ok?"\u2713":"\u2715")," ",A[e.k].l,!e.ok&&React.createElement("small",null,e.why)))),React.createElement("div",{ref:R},v?React.createElement("div",{className:"link"},React.createElement("div",{className:"summary"},React.createElement("h3",null,"Weak Spots Summary"),S.length===0?React.createElement("p",null,"Clean run. No red nodes."):React.createElement(React.Fragment,null,React.createElement("ol",null,S.map((e,i)=>React.createElement("li",{key:i},React.createElement("b",null,"At:")," ",e.s,React.createElement("br",null),React.createElement("b",null,"Missed:")," ",A[e.k].l,React.createElement("br",null),React.createElement("b",null,"Rule:")," ",e.why))),React.createElement(Copy,{text:`Save these NL weak spots to Project Memory.
+Scenario: `+t.t+" ("+(a===1?"1st":"2nd")+` Guard)
+`+S.map((e,i)=>`${i+1}. At "${e.s}" I missed "${A[e.k].l}". Rule: ${e.why}`).join(`
+`)})),React.createElement("div",{className:"row"},React.createElement("button",{onClick:b},"Retry"),React.createElement("button",{className:"primary",onClick:l},"Next scenario")))):React.createElement("div",{className:"link","aria-live":"polite"},(!r.length||r[r.length-1].i!==s)&&React.createElement("p",{className:"cond now"},d.cb&&React.createElement("b",{className:"cb"},"\u26A1 Curveball "),d.s),React.createElement("div",{className:"slot"+(o?" over":""),onDragOver:e=>{e.preventDefault(),c(!0)},onDragLeave:()=>c(!1),onDrop:e=>{e.preventDefault(),c(!1),I(e.dataTransfer.getData("text/plain"))}},"Say your next move out loud, then reveal the answer")))),!v&&!N&&React.createElement("nav",{className:"bank reveal"},React.createElement("button",{className:"primary",onClick:()=>C(!0)},"Reveal answer")),!v&&N&&React.createElement("nav",{className:"bank answer","aria-label":"Answer"},React.createElement("div",{className:"ans"},React.createElement("b",null,"Answer: "),A[d.k].l,React.createElement("small",null,d.r)),React.createElement("div",{className:"row grade"},React.createElement("button",{className:"good",onClick:()=>G(!0)},"I got it right"),React.createElement("button",{className:"bad",onClick:()=>G(!1)},"I got it wrong"))))}function Copy({text:t}){const[a,n]=useState("Copy for Project Memory"),l=useRef(null);return React.createElement(React.Fragment,null,React.createElement("textarea",{ref:l,readOnly:!0,value:t,rows:"5"}),React.createElement("button",{onClick:()=>{const s=()=>{l.current.select(),n("Press Ctrl/Cmd+C")};try{navigator.clipboard.writeText(t).then(()=>n("Copied"),s)}catch{s()}}},a))}function App(){const[t,a]=useState(0),[n,l]=useState(1),[b,s]=useState(0),[m,r]=useState(load),p=o=>{a(o),s(c=>c+1),window.scrollTo(0,0)},h=o=>{const c={...m,[SCENARIOS[t].id+":"+n]:o};r(c);try{localStorage.setItem("nl-trainer",JSON.stringify(c))}catch{}},y=o=>o.id+":"+n in m?m[o.id+":"+n]?` \xB7 ${m[o.id+":"+n]} miss`:" \xB7 clean":"";return React.createElement("div",{className:"wrap"},React.createElement("header",null,React.createElement("h1",null,"NL Wet-Exam Trainer"),React.createElement("select",{"aria-label":"Scenario",value:t,onChange:o=>p(+o.target.value)},SCENARIOS.map((o,c)=>React.createElement("option",{value:c,key:o.id},c+1,". ",o.t,y(o)))),React.createElement("span",{className:"seg",role:"group","aria-label":"Play as"},[1,2].map(o=>React.createElement("button",{key:o,className:n===o?"primary":"","aria-pressed":n===o,onClick:()=>{l(o),s(c=>c+1),window.scrollTo(0,0)}},o===1?"1st":"2nd"," Guard"))),React.createElement("button",{onClick:()=>p((t+1+Math.floor(Math.random()*(SCENARIOS.length-1)))%SCENARIOS.length)},"Random"),React.createElement("button",{onClick:()=>p(t)},"Restart")),React.createElement(Run,{key:b,sc:SCENARIOS[t],role:n,onFinish:h,onRetry:()=>p(t),onNext:()=>p((t+1)%SCENARIOS.length)}),React.createElement("footer",null,"Study aid, not an official Lifesaving Society resource. Step order is built from public LSS criteria and bulletins; your instructor, the Canadian Lifesaving Manual and your facility's emergency plan (whistle signals, who calls 911) take priority."))}ReactDOM.createRoot(document.getElementById("root")).render(React.createElement(App,null));
+</script>
+</body></html>
